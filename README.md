@@ -55,7 +55,7 @@ Passive mode, at the default threshold of **0.5**:
 
 | Metric | This product (server) |
 | ------ | --------------------- |
-| **BPCER** — real faces wrongly rejected | **0.75%** |
+| **BPCER** — real faces wrongly rejected | **3.3%** |
 | **APCER** — attacks wrongly accepted | **0%** |
 
 Measured by FacePlugin QA following the **ISO/IEC 30107-3** methodology, against four presentation attack instrument species: printed photo, screen replay (photo), screen replay (video), and a painted 3D resin mask.
