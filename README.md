@@ -62,7 +62,7 @@ Passive mode, at the default threshold of **0.5**:
 
 Measured by FacePlugin QA following the **ISO/IEC 30107-3** methodology, against four presentation attack instrument species: printed photo, screen replay (photo), screen replay (video), and a painted 3D resin mask.
 
-> This is an **internal evaluation, not an independent laboratory result**, and no iBeta certification is claimed. A 0% APCER means no acceptance was *observed* among the attack presentations in this run. Ask us for the full PAD evaluation report.
+> This is an **internal evaluation, not an independent laboratory result**. A 0% APCER means no acceptance was *observed* among the attack presentations in this run. Ask us for the full PAD evaluation report.
 
 Figures: [doc.faceplugin.com](https://doc.faceplugin.com/products/face-recognition-sdk/liveness-detection-sdk).
 
