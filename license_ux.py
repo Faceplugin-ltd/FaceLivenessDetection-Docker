@@ -13,7 +13,7 @@ Activation methods (all supported):
      activation fails (or no license yet), only if stdin is a TTY
 
 Docker note: `docker compose up -d` has no TTY → interactive prompt is skipped.
-Use `docker compose run --rm -it sdk …`, local `run.bat`, or file/HTTP activate.
+Use `docker compose run --rm -it sdk …`, local `python3 app.py`, or file/HTTP activate.
 """
 
 from __future__ import annotations

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "faceplugin-faceliveness-0001",
     "name": "FaceLivenessSDK API",
-    "description": "FacePlugin Face Liveness Detection API (Windows / Docker).\nbaseUrl defaults to port 8093.\nPOST /api/liveness (alias /api/check_liveness) → {success,code,message,data:{score,result,pass}}.\nFailures include NO_FACE and Image not suitable (data is null).",
+    "description": "FacePlugin Face Liveness Detection API (Windows / Docker).\nbaseUrl defaults to port 8093.\nPOST /api/liveness (alias /api/check_liveness) \u2192 {success,code,message,data:{score,result,pass}}.\nFailures include NO_FACE and Image not suitable (data is null).\nAlso POST deepfake and liveness+deepfake (see Deepfake folder).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -122,7 +122,7 @@
               "raw": "{\n  \"image\": \"{{imageB64}}\"\n}"
             },
             "url": "{{baseUrl}}/api/liveness",
-            "description": "Success data: {score, result, pass}. Score ≥ 0.5 → Real / pass true.\nFailures (data null): NO_FACE, Image not suitable."
+            "description": "Success data: {score, result, pass}. Score \u2265 0.5 \u2192 Real / pass true.\nFailures (data null): NO_FACE, Image not suitable."
           }
         },
         {
@@ -160,6 +160,47 @@
             },
             "url": "{{baseUrl}}/api/check_liveness",
             "description": "Alias of POST /api/liveness."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deepfake",
+      "item": [
+        {
+          "name": "Deepfake",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image\": \"{{imageB64}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/deepfake",
+            "description": "Whole frame. Face not required. data: {fake_score, fake, threshold}. fake when fake_score > 0.5."
+          }
+        },
+        {
+          "name": "Liveness and deepfake",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image\": \"{{imageB64}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/liveness_deepfake",
+            "description": "Liveness first, then deepfake. data.pass is true only when liveness passes and fake is false. No face: code 2 NO_FACE, deepfake not scored."
           }
         }
       ]

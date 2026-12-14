@@ -14,7 +14,7 @@ Jump: [Quick start](#quick-start) · [Get the runtime](#get-the-runtime) · [Sta
 ## Quick start
 
 - [ ] **Docker (recommended):** `docker pull faceplugin/face-liveness:latest`, then `docker run` — [Start the API](#option-a--docker)
-- [ ] **Or native Linux:** download `runtime.zip` from [Releases](https://github.com/Faceplugin-ltd/FaceLivenessDetection-Docker/releases/tag/latest) and extract it into `lib/cpu/`, then `./run.sh` — [Get the runtime](#get-the-runtime)
+- [ ] **Or native Linux:** download `runtime.zip` from [Releases](https://github.com/Faceplugin-ltd/FaceLivenessDetection-Docker/releases/tag/latest) and extract it into `lib/cpu/`, then `python3 app.py` — [Get the runtime](#get-the-runtime)
 - [ ] Confirm it is running: `curl -s http://127.0.0.1:8093/api/health` (no license needed yet)
 - [ ] [Contact us](#contact) with your machine code for a license key, then `POST /api/activate`
 - [ ] Try it with Postman, curl, or the Gradio demo on **9093** (`python3 demo.py`)
@@ -36,14 +36,16 @@ All processing stays on your server. **No** biometric data is sent to FacePlugin
 | Feature | API |
 | ------- | --- |
 | **Passive face liveness** — score one RGB image for presentation attacks | `POST /api/liveness` · `sdk.liveness` |
-| Printed photo, screen replay, 3D mask and deepfake detection | same call |
+| Printed photo, screen replay, 3D mask | same call |
+| **Deepfake** — whole-frame score; a face is not required. Fake when `fake_score` is strictly above 0.5 | `POST /api/deepfake` · `sdk.deepfake` |
+| **Liveness and deepfake** — liveness first, then deepfake. Outer `pass` is true only when liveness passes and `fake` is false. No face returns code 2 `NO_FACE` and does not score deepfake | `POST /api/liveness_deepfake` · `sdk.liveness_deepfake` |
 | Score, Real/Spoof verdict, pass flag | `data.score` · `data.result` · `data.pass` |
 | Health / machine code / activate / license | `GET /api/health` · `GET /api/machinecode` · `POST /api/activate` · `GET /api/licenseStatus` |
 | Which runtime is loaded | `GET /api/backend` |
 
 Score **≥ 0.5** → `result: "Real"`, `pass: true`. Score **< 0.5** → `result: "Spoof"`, `pass: false`.
 
-`POST /api/check_liveness` is an alias of `/api/liveness`. Routes are `/api/*`; there is no version segment, and every `/api/*` path answers `OPTIONS` for browser preflight.
+`POST /api/check_liveness` is an alias of `/api/liveness`. `POST /api/check_deepfake` and `POST /api/check_liveness_deepfake` alias the deepfake routes. Routes are `/api/*`; there is no version segment, and every `/api/*` path answers `OPTIONS` for browser preflight.
 
 The call takes one image and nothing else — there is **no model or algorithm to choose**. The runtime fuses every RGB estimator it holds into the single score you get back, and `pass` is `score >= 0.5`, fixed in native code and not settable over HTTP.
 
@@ -138,16 +140,19 @@ cd FaceLivenessDetection-Docker
 3. Extract it and place the files **directly** in `lib/cpu/`, not in a subfolder.
 
 ```text
-FaceLivenessDetection-Docker/
-└── lib/
-    └── cpu/
+Face-LivenessDetection-Linux/
+└── lib/cpu/
         ├── libFaceLivenessSDK.so
-        ├── libfacerec.so
-        ├── fal.fpk
         ├── libonnxruntime.so
         ├── libonnxruntime_providers_shared.so
-        └── ... (remaining files from the archive)
+        └── fpmodels/
+                ├── det.fpx
+                ├── lmk.fpx
+                ├── live.fpx
+                └── deepfake.fpx
 ```
+
+`det.fpx`, `lmk.fpx`, and `live.fpx` load at init. `deepfake.fpx` loads on the first deepfake call and is not in the repository today. `attr.fpx`, `recog.fpx`, and `FaceRecognitionSDK` belong to recognition, not this SDK.
 
 > ⚠️ Move the extracted files up if the archive nests them, so you do not end up with `lib/cpu/SomeFolder/libFaceLivenessSDK.so`.
 
@@ -174,7 +179,7 @@ sudo docker logs -f faceplugin-face-liveness
 # Look for the machine code line in the logs
 ```
 
-**All three flags are mandatory.** `run.sh` checks them inside the container before it starts anything, and exits with an error if any is missing:
+**All three flags are mandatory.** `python3 app.py` checks them inside the container before it starts anything, and exits with an error if any is missing:
 
 | Flag | What is checked |
 | ---- | --------------- |
@@ -188,11 +193,11 @@ The repository also ships a [`docker-compose.yml`](docker-compose.yml) and a [`D
 
 **Several containers on one host:** to share one machine code and license across containers, see [the docs](https://doc.faceplugin.com/liveness-detection-sdk/server-sdk/liveness-detection-linux-sdk#run-multiple-containers).
 
-### Option B — Native Linux (`./run.sh`)
+### Option B — Native Linux (`python3 app.py`)
 
 ```bash
 pip3 install -r requirements.txt
-./run.sh
+python3 app.py
 ```
 
 API: **http://127.0.0.1:8093**. The machine code is printed in the terminal.
@@ -224,7 +229,7 @@ Or mount it into the container, as [`docker-compose.yml`](docker-compose.yml) do
  <img src="https://raw.githubusercontent.com/Faceplugin-ltd/faceplugin-assets/main/screenshots/face-liveness/desktop/activate.png" alt="POST /api/activate returning activated: true with the machine code" width="900"/>
 </p>
 
-The machine code comes from `/etc/machine-id`, which is why the host's file must be bound in read-only. Without that mount the code would follow the container and your license would stop matching after a recreate — so `run.sh` refuses to start at all. See [Option A — Docker](#option-a--docker).
+The machine code comes from `/etc/machine-id`, which is why the host's file must be bound in read-only. Without that mount the code would follow the container and your license would stop matching after a recreate — so `python3 app.py` refuses to start at all. See [Option A — Docker](#option-a--docker).
 
 ### License capabilities
 
@@ -259,6 +264,32 @@ The native JSON is passed through verbatim:
 
 ```json
 { "success": true, "code": 0, "message": "OK", "data": { "score": 0.72, "result": "Real", "pass": true } }
+```
+
+### Deepfake
+
+```bash
+curl -s -X POST http://127.0.0.1:8093/api/deepfake \
+  -H "Content-Type: application/json" \
+  -d '{"image":"<base64-jpeg>"}'
+```
+
+Whole frame, letterboxed to 768×768. A face does not have to be present. `fake` is true when `fake_score` is strictly above `0.5`.
+
+```json
+{ "success": true, "code": 0, "message": "OK",
+  "data": { "fake_score": 0.999991, "fake": true, "threshold": 0.5 } }
+```
+
+`POST /api/liveness_deepfake` runs liveness first (same rule as `/api/liveness`), then deepfake. Outer `data.pass` is true only when liveness passes and `fake` is false. No face returns code `2` / `NO_FACE` and does not score deepfake. A deepfake inference failure returns code `-19`.
+
+```json
+{ "success": true, "code": 0, "message": "OK",
+  "data": {
+    "liveness": { "score": 0.999965, "result": "Real", "pass": true },
+    "deepfake": { "fake_score": 0.999991, "fake": true, "threshold": 0.5 },
+    "pass": false
+  } }
 ```
 
 Common failures (`success: false`, `data: null`):
@@ -312,7 +343,7 @@ Two ways to call the same engine. Full protocol: [https://doc.faceplugin.com](ht
 
 | Path | When to use |
 | ---- | ----------- |
-| **HTTP API** (Docker or `./run.sh`) | Any language. Keep the API running and `POST` a base64 JPEG to it. |
+| **HTTP API** (Docker or `python3 app.py`) | Any language. Keep the API running and `POST` a base64 JPEG to it. |
 | **`sdk.py`** | Python on the **same** Linux machine as `lib/cpu/`. No HTTP hop. |
 
 **HTTP (any language)**
@@ -324,7 +355,7 @@ Two ways to call the same engine. Full protocol: [https://doc.faceplugin.com](ht
 **Python in-process**
 
 1. Copy [`sdk.py`](sdk.py) and `lib/cpu/` into your project.
-2. Put `lib/cpu` on `LD_LIBRARY_PATH` (that is all `run.sh` does).
+2. Run `python3 app.py`. It restarts once so the dynamic linker sees `lib/cpu`.
 3. Call `get_machine_code` → `activate` → `init_sdk`, then `liveness`.
 
 The Gradio demo (`demo.py`) is a local test UI. You do not need it in production.
@@ -359,7 +390,7 @@ result = sdk.liveness(base64_image)   # JSON string
 
 `data` is `{ "score": <float>, "result": "Real" | "Spoof", "pass": <bool> }`. Every RGB engine in the runtime is run and the scores are combined into that one verdict. Images arrive as base64 JPEG (a `data:` prefix is accepted); anything else is converted and re-encoded, and over 8 MB is downscaled.
 
-HTTP endpoints: `/api/health`, `/api/machinecode`, `/api/licenseStatus`, `/api/backend`, `/api/activate`, `/api/liveness`, `/api/check_liveness`.
+HTTP endpoints: `/api/health`, `/api/machinecode`, `/api/licenseStatus`, `/api/backend`, `/api/activate`, `/api/liveness`, `/api/check_liveness`, `/api/deepfake`, `/api/check_deepfake`, `/api/liveness_deepfake`, `/api/check_liveness_deepfake`.
 
 ## Contact
 

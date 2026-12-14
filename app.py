@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 from flask import Flask, Response, request
@@ -138,9 +139,7 @@ def activate():
     )
 
 
-@app.post("/api/liveness")
-@app.post("/api/check_liveness")
-def liveness():
+def _image_call(call):
     blocked = require_liveness()
     if blocked is not None:
         return blocked
@@ -149,9 +148,29 @@ def liveness():
     if not image:
         return envelope(False, -19, "Image not suitable", None)
     try:
-        return sdk_json(sdk.liveness(image))
+        return sdk_json(call(image))
+    except RuntimeError as ex:
+        return envelope(False, -19, str(ex), None)
     except ValueError as ex:
         return envelope(False, -19, str(ex) or "Image not suitable", None)
+
+
+@app.post("/api/liveness")
+@app.post("/api/check_liveness")
+def liveness():
+    return _image_call(sdk.liveness)
+
+
+@app.post("/api/deepfake")
+@app.post("/api/check_deepfake")
+def deepfake():
+    return _image_call(sdk.deepfake)
+
+
+@app.post("/api/liveness_deepfake")
+@app.post("/api/check_liveness_deepfake")
+def liveness_deepfake():
+    return _image_call(sdk.liveness_deepfake)
 
 
 @app.errorhandler(HTTPException)
@@ -168,7 +187,42 @@ def fail(ex: Exception):
     return envelope(False, -19, str(ex), None, 500)
 
 
+def _require_docker_launch(example: str) -> None:
+    """Refuse a plain docker run so the license binds to the host machine id."""
+    if not os.path.isfile("/.dockerenv"):
+        return
+    ok = os.path.ismount("/etc/machine-id")
+    try:
+        shm = os.statvfs("/dev/shm")
+        if shm.f_blocks * shm.f_frsize < 1900000 * 1024:
+            ok = False
+    except OSError:
+        ok = False
+    try:
+        cap = int(Path("/proc/1/status").read_text(encoding="utf-8").split("CapEff:")[1].split()[0], 16)
+        if not cap & (1 << 21):
+            ok = False
+    except (OSError, IndexError, ValueError):
+        ok = False
+    if ok:
+        return
+    print(
+        "ERROR: Do not start this image with a plain docker run.\n"
+        "That uses the container's own machine id, so the license machine code is wrong.\n\n"
+        + example,
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+
 def main() -> None:
+    _require_docker_launch(
+        "docker run -d --name faceplugin-face-liveness \\\n"
+        "  --shm-size=2gb --privileged \\\n"
+        "  -p 8093:8093 \\\n"
+        "  -v /etc/machine-id:/etc/machine-id:ro \\\n"
+        "  faceplugin/face-liveness:latest"
+    )
     license_ux.bootstrap(
         ROOT,
         get_machine_code=sdk.get_machine_code,

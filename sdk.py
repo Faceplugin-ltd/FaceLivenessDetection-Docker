@@ -11,6 +11,7 @@ import ctypes
 import io
 import json
 import os
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -18,9 +19,15 @@ LIB = ROOT / "lib" / "cpu"
 SO = LIB / "libFaceLivenessSDK.so"
 
 os.chdir(ROOT)
-os.environ["LD_LIBRARY_PATH"] = str(LIB) + (
-    (":" + os.environ["LD_LIBRARY_PATH"]) if os.environ.get("LD_LIBRARY_PATH") else ""
-)
+_lib_path = str(LIB)
+_old_path = os.environ.get("LD_LIBRARY_PATH", "")
+# The dynamic linker reads LD_LIBRARY_PATH at process start. Restart once so
+# `python app.py` / `python3 app.py` sees lib/cpu the way the old launch script did.
+if os.environ.get("FACESDK_LIBPATH_READY") != "1" and _lib_path not in _old_path.split(":"):
+    os.environ["LD_LIBRARY_PATH"] = _lib_path + ((":" + _old_path) if _old_path else "")
+    os.environ["FACESDK_LIBPATH_READY"] = "1"
+    os.execv(sys.executable, [sys.executable, *sys.argv])
+os.environ["LD_LIBRARY_PATH"] = _lib_path + ((":" + _old_path) if _old_path else "")
 
 if not SO.is_file():
     raise FileNotFoundError(
@@ -51,6 +58,14 @@ def _opt_sym(name, restype, argtypes):
 
 _get_license_status = _opt_sym(
     "FaceSDK_getLicenseStatus", ctypes.c_int, [ctypes.c_char_p]
+)
+_deepfake = _opt_sym(
+    "FaceSDK_deepfake_all", ctypes.c_int, [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p]
+)
+_liveness_deepfake = _opt_sym(
+    "FaceSDK_liveness_deepfake_all",
+    ctypes.c_int,
+    [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p],
 )
 
 _MC_BUF = 768
@@ -141,8 +156,24 @@ def init_sdk() -> int:
     return int(_dll.FaceSDK_initSDK())
 
 
-def liveness(image: str) -> str:
+def _call_jpeg(fn, image: str) -> str:
     jpeg = _jpeg_bytes(image)
     out = ctypes.create_string_buffer(_OUT)
-    _dll.FaceSDK_liveness_all(jpeg, len(jpeg), out)
+    fn(jpeg, len(jpeg), out)
     return out.value.decode("utf-8", errors="replace")
+
+
+def liveness(image: str) -> str:
+    return _call_jpeg(_dll.FaceSDK_liveness_all, image)
+
+
+def deepfake(image: str) -> str:
+    if _deepfake is None:
+        raise RuntimeError("Deepfake is not available in this build")
+    return _call_jpeg(_deepfake, image)
+
+
+def liveness_deepfake(image: str) -> str:
+    if _liveness_deepfake is None:
+        raise RuntimeError("Liveness and deepfake is not available in this build")
+    return _call_jpeg(_liveness_deepfake, image)

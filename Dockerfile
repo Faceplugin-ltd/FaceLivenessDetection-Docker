@@ -13,7 +13,7 @@ WORKDIR /root/facesdk
 COPY requirements.txt .
 RUN pip3 install --no-cache-dir -r requirements.txt
 
-COPY app.py sdk.py license_ux.py http_body.py run.sh ./
+COPY app.py sdk.py license_ux.py http_body.py ./
 COPY lib ./lib/
 
 ENV LICENSE=/root/facesdk/license.txt
@@ -21,12 +21,13 @@ ENV LD_LIBRARY_PATH=/root/facesdk/lib/cpu
 ENV PORT=8093
 # Published port only works if the process listens on every interface.
 ENV FACESDK_BIND_HOST=0.0.0.0
-RUN chmod +x ./run.sh \
-    && test -f ./lib/cpu/libFaceLivenessSDK.so \
-    && test -f ./lib/cpu/libfacerec.so \
-    && test -f ./lib/cpu/fal.fpk \
+RUN test -f ./lib/cpu/libFaceLivenessSDK.so \
     && test -f ./lib/cpu/libonnxruntime.so \
-    && test -f ./lib/cpu/libonnxruntime_providers_shared.so
+    && test -f ./lib/cpu/libonnxruntime_providers_shared.so \
+    && test -f ./lib/cpu/fpmodels/det.fpx \
+    && test -f ./lib/cpu/fpmodels/lmk.fpx \
+    && test -f ./lib/cpu/fpmodels/live.fpx \
+    && test -f ./lib/cpu/fpmodels/deepfake.fpx
 
-CMD ["./run.sh"]
+CMD ["python3", "app.py"]
 EXPOSE 8093
