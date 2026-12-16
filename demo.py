@@ -144,64 +144,6 @@ def check_liveness(path):
     return verdict + details + metrics, rows, raw
 
 
-def check_deepfake(path):
-    """Whole-frame deepfake. A face does not have to be present."""
-    online, status = _license_status()
-    if not online:
-        return demo_ui.verdict_html("bad", "API offline", f"Start the API with {START_HINT} first."), [], ""
-    if not status.get("licensed"):
-        return demo_ui.verdict_html("warn", "Not licensed", "Activate with your license key first."), [], ""
-    if not status.get("liveness"):
-        return demo_ui.verdict_html("warn", "Liveness is not on this license"), [], ""
-    if not path:
-        return demo_ui.verdict_html("warn", "Choose a photo first"), [], ""
-    started = time.perf_counter()
-    try:
-        r = requests.post(f"{API}/api/deepfake", json={"image": _b64(path)}, timeout=180)
-        payload = r.json()
-    except Exception as ex:  # noqa: BLE001
-        return demo_ui.verdict_html("bad", "Request failed", esc(ex)), [], ""
-    elapsed = (time.perf_counter() - started) * 1000
-    raw = json.dumps(payload, indent=2, ensure_ascii=False)
-    if not isinstance(payload, dict):
-        return demo_ui.verdict_html("bad", "Unexpected response"), [], raw
-    if payload.get("licenseError") or payload.get("success") is False:
-        msg = str(payload.get("licenseError") or payload.get("message") or "Request failed")
-        return demo_ui.verdict_html("warn", msg), [], raw
-    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
-    score = data.get("fake_score")
-    fake = data.get("fake")
-    threshold = data.get("threshold") if isinstance(data.get("threshold"), (int, float)) else 0.5
-    if not isinstance(score, (int, float)):
-        message = data.get("message") or payload.get("message") or "Deepfake check failed."
-        return demo_ui.verdict_html("warn", str(message)), demo_ui.flatten_rows(data, source="api"), raw
-    is_fake = fake is True or (fake is None and float(score) > float(threshold))
-    verdict = demo_ui.verdict_html(
-        "bad" if is_fake else "ok",
-        "Deepfake" if is_fake else "Not a deepfake",
-        "Whole-frame score is above the line." if is_fake
-        else "Whole-frame score is at or below the line. A face does not have to be in the photo.",
-        big=f"{float(score):.6f}",
-    )
-    details = (
-        '<ul class="fp-checks">'
-        f"<li><span>Fake score</span><span>{float(score):.6f}</span></li>"
-        f"<li><span>Line</span><span>{float(threshold):.1f} (fake when strictly above)</span></li>"
-        f"<li><span>Fake</span><span>{'Yes' if is_fake else 'No'}</span></li>"
-        "</ul>"
-    )
-    metrics = demo_ui.metrics_html([("Round trip", f"{elapsed:.0f} ms"), ("Photo", Path(path).name)])
-    rows = [
-        ["fake_score", f"{float(score):.6f}", "api"],
-        ["fake", "true" if is_fake else "false", "api"],
-        ["threshold", str(threshold), "api"],
-    ]
-    rows += [
-        row for row in demo_ui.flatten_rows(data, source="api")
-        if row[0] not in ("fake_score", "fake", "threshold")
-    ]
-    return verdict + details + metrics, rows, raw
-
 
 EXAMPLES = _liveness_examples()
 
@@ -209,8 +151,7 @@ with gr.Blocks(title=f"FacePlugin {PRODUCT}", fill_width=True) as demo:
     header = gr.HTML(header_html())
     demo_ui.consent_row()
     gr.HTML('<p class="fp-intro"><strong>Passive liveness</strong> from a single photo: is this a live person, '
-            "or a printed photo, screen replay, or mask? <strong>Deepfake</strong> scores the whole frame "
-            "(a face does not have to be present; fake when the score is strictly above 0.5).</p>")
+            "or a printed photo, screen replay, or mask?</p>")
 
     with gr.Row(equal_height=False):
         with gr.Column(scale=5, elem_classes=["fp-panel"]):
@@ -219,7 +160,6 @@ with gr.Blocks(title=f"FacePlugin {PRODUCT}", fill_width=True) as demo:
                 gr.Examples(EXAMPLES, inputs=liv_in, label="Spoof samples")
             with gr.Row():
                 liv_btn = gr.Button("Check liveness", elem_classes=["primary"], size="lg")
-                df_btn = gr.Button("Check deepfake", size="lg")
         with gr.Column(scale=6, elem_classes=["fp-panel"]):
             liv_verdict = gr.HTML(idle_html())
             with gr.Tabs():
@@ -230,8 +170,6 @@ with gr.Blocks(title=f"FacePlugin {PRODUCT}", fill_width=True) as demo:
 
     liv_btn.click(check_liveness, inputs=liv_in, outputs=[liv_verdict, liv_table, liv_raw])
     liv_btn.click(header_html, outputs=[header])
-    df_btn.click(check_deepfake, inputs=liv_in, outputs=[liv_verdict, liv_table, liv_raw])
-    df_btn.click(header_html, outputs=[header])
     demo.load(header_html, outputs=[header])
 
 if __name__ == "__main__":

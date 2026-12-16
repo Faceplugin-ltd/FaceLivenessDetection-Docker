@@ -25,7 +25,7 @@ Docs: [doc.faceplugin.com](https://doc.faceplugin.com) · Try online: [Hugging F
 
 FacePlugin **Face Liveness Detection** is a fully on-premise anti-spoofing engine for KYC and remote identity verification. It answers one question about one photo — *is this a real face in front of the camera, or a presentation attack?* — and returns Real / Spoof with a score. **Passive**: nothing is asked of the person, and a single RGB frame is enough. No depth camera, no infrared, no extra hardware.
 
-It detects printed photos, screen replays (photo and video), 3D masks, and deepfakes handled as one more kind of spoof.
+It detects printed photos, screen replays (photo and video), and 3D masks.
 
 The SDK runs as a REST API server through **Docker on a Linux host**, or natively on **Linux x86_64**. It runs on CPU only. The container is started privileged, with 2 GB of shared memory and the host's `/etc/machine-id` bound in — see [Option A — Docker](#option-a--docker) — so Docker Desktop on macOS or Windows is not a supported host; use a Linux VM there. This repository is self-contained; no other FacePlugin repository is required.
 
@@ -37,15 +37,13 @@ All processing stays on your server. **No** biometric data is sent to FacePlugin
 | ------- | --- |
 | **Passive face liveness** — score one RGB image for presentation attacks | `POST /api/liveness` · `sdk.liveness` |
 | Printed photo, screen replay, 3D mask | same call |
-| **Deepfake** — whole-frame score; a face is not required. Fake when `fake_score` is strictly above 0.5 | `POST /api/deepfake` · `sdk.deepfake` |
-| **Liveness and deepfake** — liveness first, then deepfake. Outer `pass` is true only when liveness passes and `fake` is false. No face returns code 2 `NO_FACE` and does not score deepfake | `POST /api/liveness_deepfake` · `sdk.liveness_deepfake` |
 | Score, Real/Spoof verdict, pass flag | `data.score` · `data.result` · `data.pass` |
 | Health / machine code / activate / license | `GET /api/health` · `GET /api/machinecode` · `POST /api/activate` · `GET /api/licenseStatus` |
 | Which runtime is loaded | `GET /api/backend` |
 
 Score **≥ 0.5** → `result: "Real"`, `pass: true`. Score **< 0.5** → `result: "Spoof"`, `pass: false`.
 
-`POST /api/check_liveness` is an alias of `/api/liveness`. `POST /api/check_deepfake` and `POST /api/check_liveness_deepfake` alias the deepfake routes. Routes are `/api/*`; there is no version segment, and every `/api/*` path answers `OPTIONS` for browser preflight.
+`POST /api/check_liveness` is an alias of `/api/liveness`. Routes are `/api/*`; there is no version segment, and every `/api/*` path answers `OPTIONS` for browser preflight.
 
 The call takes one image and nothing else — there is **no model or algorithm to choose**. The runtime fuses every RGB estimator it holds into the single score you get back, and `pass` is `score >= 0.5`, fixed in native code and not settable over HTTP.
 
@@ -148,11 +146,10 @@ Face-LivenessDetection-Linux/
         └── fpmodels/
                 ├── det.fpx
                 ├── lmk.fpx
-                ├── live.fpx
-                └── deepfake.fpx
+                └── live.fpx
 ```
 
-`det.fpx`, `lmk.fpx`, and `live.fpx` load at init. `deepfake.fpx` loads on the first deepfake call and is not in the repository today. `attr.fpx`, `recog.fpx`, and `FaceRecognitionSDK` belong to recognition, not this SDK.
+`det.fpx`, `lmk.fpx`, and `live.fpx` load at init. `attr.fpx`, `recog.fpx`, and `FaceRecognitionSDK` belong to recognition, not this SDK.
 
 > ⚠️ Move the extracted files up if the archive nests them, so you do not end up with `lib/cpu/SomeFolder/libFaceLivenessSDK.so`.
 
@@ -266,32 +263,6 @@ The native JSON is passed through verbatim:
 { "success": true, "code": 0, "message": "OK", "data": { "score": 0.72, "result": "Real", "pass": true } }
 ```
 
-### Deepfake
-
-```bash
-curl -s -X POST http://127.0.0.1:8093/api/deepfake \
-  -H "Content-Type: application/json" \
-  -d '{"image":"<base64-jpeg>"}'
-```
-
-Whole frame, letterboxed to 768×768. A face does not have to be present. `fake` is true when `fake_score` is strictly above `0.5`.
-
-```json
-{ "success": true, "code": 0, "message": "OK",
-  "data": { "fake_score": 0.999991, "fake": true, "threshold": 0.5 } }
-```
-
-`POST /api/liveness_deepfake` runs liveness first (same rule as `/api/liveness`), then deepfake. Outer `data.pass` is true only when liveness passes and `fake` is false. No face returns code `2` / `NO_FACE` and does not score deepfake. A deepfake inference failure returns code `-19`.
-
-```json
-{ "success": true, "code": 0, "message": "OK",
-  "data": {
-    "liveness": { "score": 0.999965, "result": "Real", "pass": true },
-    "deepfake": { "fake_score": 0.999991, "fake": true, "threshold": 0.5 },
-    "pass": false
-  } }
-```
-
 Common failures (`success: false`, `data: null`):
 
 | `message` | Meaning |
@@ -390,7 +361,7 @@ result = sdk.liveness(base64_image)   # JSON string
 
 `data` is `{ "score": <float>, "result": "Real" | "Spoof", "pass": <bool> }`. Every RGB engine in the runtime is run and the scores are combined into that one verdict. Images arrive as base64 JPEG (a `data:` prefix is accepted); anything else is converted and re-encoded, and over 8 MB is downscaled.
 
-HTTP endpoints: `/api/health`, `/api/machinecode`, `/api/licenseStatus`, `/api/backend`, `/api/activate`, `/api/liveness`, `/api/check_liveness`, `/api/deepfake`, `/api/check_deepfake`, `/api/liveness_deepfake`, `/api/check_liveness_deepfake`.
+HTTP endpoints: `/api/health`, `/api/machinecode`, `/api/licenseStatus`, `/api/backend`, `/api/activate`, `/api/liveness`, `/api/check_liveness`.
 
 ## Contact
 

@@ -161,16 +161,6 @@ def liveness():
     return _image_call(sdk.liveness)
 
 
-@app.post("/api/deepfake")
-@app.post("/api/check_deepfake")
-def deepfake():
-    return _image_call(sdk.deepfake)
-
-
-@app.post("/api/liveness_deepfake")
-@app.post("/api/check_liveness_deepfake")
-def liveness_deepfake():
-    return _image_call(sdk.liveness_deepfake)
 
 
 @app.errorhandler(HTTPException)

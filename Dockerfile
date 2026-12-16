@@ -26,8 +26,7 @@ RUN test -f ./lib/cpu/libFaceLivenessSDK.so \
     && test -f ./lib/cpu/libonnxruntime_providers_shared.so \
     && test -f ./lib/cpu/fpmodels/det.fpx \
     && test -f ./lib/cpu/fpmodels/lmk.fpx \
-    && test -f ./lib/cpu/fpmodels/live.fpx \
-    && test -f ./lib/cpu/fpmodels/deepfake.fpx
+    && test -f ./lib/cpu/fpmodels/live.fpx
 
 CMD ["python3", "app.py"]
 EXPOSE 8093
